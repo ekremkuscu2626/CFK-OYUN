@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Zaman Yolcusu: Mermiler Geri Döndü</title>
+    <style>
+        * { -webkit-tap-highlight-color: transparent; outline: none; box-sizing: border-box; }
+        body { 
+            margin: 0; background: #050510; color: white; 
+            font-family: 'Segoe UI', sans-serif; overflow: hidden; touch-action: none;
+            display: flex; flex-direction: column; height: 100vh;
+        }
+        #nebula-container {
+            position: absolute; inset: 0;
+            background: radial-gradient(circle at 50% 50%, #1b2735 0%, #090a0f 100%);
+            z-index: -2;
+        }
+        #ui-header { padding: 10px; background: rgba(10, 10, 30, 0.9); border-bottom: 2px solid #3498db; z-index: 1000; }
+        #question-box { font-size: 1.1rem; font-weight: bold; text-align: center; min-height: 60px; color: #f1c40f; display: flex; align-items: center; justify-content: center; padding: 0 20px; }
+        .stat-bar { display: flex; justify-content: space-around; font-size: 0.9rem; margin-top: 5px; }
+        #game-area { position: relative; flex-grow: 1; width: 100%; overflow: hidden; }
+        canvas { width: 100%; height: 100%; display: block; }
+        
+        .overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 2000; text-align: center; }
+        .shop-box { background: #1a1a2e; border: 2px solid #3498db; padding: 20px; border-radius: 15px; width: 80%; max-width: 400px; }
+        .shop-item { display: flex; justify-content: space-between; align-items: center; background: #16213e; padding: 10px; margin: 10px 0; border-radius: 8px; border: 1px solid #0f3460; }
+        .btn { padding: 10px 20px; background: #e94560; color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        .btn-green { background: #27ae60; padding: 15px 30px; font-size: 1.1rem; margin-top: 20px; }
+        
+        .flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 1500; transition: opacity 0.1s; }
+        #flash-red { background: radial-gradient(circle, rgba(231, 76, 60, 0) 40%, rgba(231, 76, 60, 0.5) 100%); }
+        #flash-green { background: radial-gradient(circle, rgba(46, 204, 113, 0) 40%, rgba(46, 204, 113, 0.5) 100%); }
+    </style>
+</head>
+<body>
+
+    <div id="nebula-container"></div>
+    <div id="flash-red" class="flash"></div>
+    <div id="flash-green" class="flash"></div>
+
+    <div id="ui-header">
+        <div id="question-box">Ateş etmek için SPACE veya MOUSE kullan!</div>
+        <div class="stat-bar">
+            <span>❤️ CAN: <span id="hp">3</span></span>
+            <span>💰 PUAN: <span id="score">0</span></span>
+            <span>🛡️ KALKAN: <span id="shield-ui">YOK</span></span>
+        </div>
+    </div>
+
+    <div id="game-area">
+        <div id="start-screen" class="overlay">
+            <h1 style="color:#f1c40f;">LOGO SAVAŞLARI</h1>
+            <p style="color:#ccc;">Ateş et: Boşluk/Tık | Hareket: WASD/Yön Tuşları</p>
+            <button class="btn btn-green" onclick="startGame()">MACERAYI BAŞLAT</button>
+        </div>
+
+        <div id="shop-screen" class="overlay" style="display: none;">
+            <div class="shop-box">
+                <h2 style="color:#3498db; margin-top:0;">🚀 UZAY MAĞAZASI</h2>
+                <p>Mevcut Puan: <strong id="shop-puan" style="color:#f1c40f;">0</strong></p>
+                <div class="shop-item"><span>❤️ Tamir (500)</span><button class="btn" onclick="buyItem('hp', 500)">AL</button></div>
+                <div class="shop-item"><span>🛡️ Kalkan (1000)</span><button class="btn" onclick="buyItem('shield', 1000)">AL</button></div>
+                <div class="shop-item"><span>⚡ Hızlı Mermi (1500)</span><button class="btn" onclick="buyItem('fire', 1500)">AL</button></div>
+                <button class="btn btn-green" onclick="resumeGame()">DEVAM ET</button>
+            </div>
+        </div>
+        <canvas id="gameCanvas"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        
+        const logoImg = new Image(); logoImg.src = 'logo.png';
+        const astImg = new Image(); astImg.src = 'asteroid.png';
+        
+        let score = 0, health = 3, level = 1;
+        let gameActive = false, shopActive = false, hasShield = false;
+        let fireRate = 12; // Mermi hızı
+        let ship = { x: 100, y: 200, targetX: 100, targetY: 200, speed: 8 };
+        let stars = [], asteroids = [], bullets = [], obstacles = [], scorePopups = [], particles = [];
+        let keys = {};
+        let soruHavuzu = [], currentQuestion = null;
+
+        const tumSorular = {
+            1: [
+                { s: "Lidyalılar parayı icat eden uygarlık mıdır?", c: "evet" },
+                { s: "Hititlerin başkenti Efes şehri midir?", c: "hayir" },
+                { s: "Frigler dokumacılıkta (Tapates) gelişmiş midir?", c: "evet" },
+                { s: "Urartular Doğu Anadolu'da mı kuruldu?", c: "evet" },
+                { s: "Friglerin en ünlü kralı Midas mıdır?", c: "evet" },
+                { s: "Yazıyı Sümerler mi icat etmiştir?", c: "evet" },
+                { s: "Asurlular ilk kütüphaneyi mi kurdu?", c: "evet" },
+                { s: "Pişmaniye Bursa'ya mı özgüdür?", c: "hayir" },
+                { s: "Ebru sanatı su üzerinde mi yapılır?", c: "evet" },
+                { s: "Horon Ege bölgesine mi aittir?", c: "hayir" }
+            ]
+        };
+
+        window.addEventListener("keydown", (e) => { 
+            keys[e.code] = true; 
+            if(e.code === "Space" && gameActive && !shopActive) fire(); 
+        });
+        window.addEventListener("keyup", (e) => keys[e.code] = false);
+        canvas.addEventListener("mousemove", (e) => {
+            const rect = canvas.getBoundingClientRect();
+            ship.targetX = e.clientX - rect.left;
+            ship.targetY = e.clientY - rect.top;
+        });
+        canvas.addEventListener("mousedown", () => { if(gameActive && !shopActive) fire(); });
+
+        function fire() { bullets.push({ x: ship.x + 30, y: ship.y, s: fireRate, r: 12 }); }
+
+        function buyItem(type, cost) {
+            if (score >= cost) {
+                score -= cost;
+                if (type === 'hp') health++;
+                if (type === 'shield') hasShield = true;
+                if (type === 'fire') fireRate += 5;
+                updateUI();
+                document.getElementById("shop-puan").innerText = score;
+            }
+        }
+
+        function startGame() {
+            score = 0; health = 3; level = 1; bullets = []; asteroids = []; particles = [];
+            soruHavuzu = [...tumSorular[1]];
+            document.getElementById("start-screen").style.display = "none";
+            gameActive = true; shopActive = false;
+            initStars(); spawnQuestion(); requestAnimationFrame(loop);
+        }
+
+        function spawnQuestion() {
+            if(soruHavuzu.length === 0) {
+                shopActive = true; document.getElementById("shop-screen").style.display = "flex";
+                document.getElementById("shop-puan").innerText = score;
+                return;
+            }
+            currentQuestion = soruHavuzu.shift();
+            obstacles = [
+                { x: canvas.width + 100, y: canvas.height * 0.2, w: 140, h: 70, type: "evet", text: "EVET" },
+                { x: canvas.width + 100, y: canvas.height * 0.6, w: 140, h: 70, type: "hayir", text: "HAYIR" }
+            ];
+            updateUI();
+        }
+
+        function updateUI() {
+            document.getElementById("hp").innerText = health;
+            document.getElementById("score").innerText = score;
+            document.getElementById("shield-ui").innerText = hasShield ? "AKTİF" : "YOK";
+            if(currentQuestion) document.getElementById("question-box").innerText = currentQuestion.s;
+        }
+
+        function resumeGame() {
+            soruHavuzu = [...tumSorular[1]];
+            document.getElementById("shop-screen").style.display = "none";
+            shopActive = false; spawnQuestion();
+        }
+
+        function initStars() { stars = []; for(let i=0; i<80; i++) stars.push({x: Math.random()*canvas.width, y: Math.random()*canvas.height, s: Math.random()*3, o: Math.random()}); }
+
+        function createExplosion(x, y, color) {
+            for (let i = 0; i < 8; i++) {
+                particles.push({ x: x, y: y, vx: (Math.random()-0.5)*6, vy: (Math.random()-0.5)*6, life: 1.0, color: color });
+            }
+        }
+
+        function loop() {
+            if(!gameActive) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            stars.forEach(s => { s.x -= s.s * 0.5; if(s.x < 0) s.x = canvas.width; ctx.fillStyle = `rgba(255,255,255,${s.o})`; ctx.fillRect(s.x, s.y, s.s, s.s); });
+
+            if(!shopActive) {
+                if(keys['KeyW'] || keys['ArrowUp']) ship.targetY -= ship.speed;
+                if(keys['KeyS'] || keys['ArrowDown']) ship.targetY += ship.speed;
+                if(keys['KeyA'] || keys['ArrowLeft']) ship.targetX -= ship.speed;
+                if(keys['KeyD'] || keys['ArrowRight']) ship.targetX += ship.speed;
+                
+                ship.x += (ship.targetX - ship.x) * 0.1;
+                ship.y += (ship.targetY - ship.y) * 0.1;
+
+                if(hasShield) { ctx.beginPath(); ctx.arc(ship.x, ship.y, 45, 0, Math.PI*2); ctx.strokeStyle = "cyan"; ctx.lineWidth = 3; ctx.stroke(); }
+                ctx.drawImage(logoImg, ship.x-30, ship.y-30, 60, 60);
+
+                // Mermileri İşle
+                bullets.forEach((b, bi) => {
+                    b.x += b.s;
+                    ctx.drawImage(logoImg, b.x-b.r, b.y-b.r, b.r*2, b.r*2);
+                    asteroids.forEach((ast, ai) => {
+                        let d = Math.sqrt((b.x-ast.x)**2 + (b.y-ast.y)**2);
+                        if(d < ast.r + b.r) {
+                            ast.hp--; bullets.splice(bi, 1);
+                            if(ast.hp <= 0) {
+                                let p = ast.type === 'armored' ? 60 : 10;
+                                score += p; updateUI();
+                                scorePopups.push({ x: ast.x, y: ast.y, text: "+"+p, life: 1 });
+                                createExplosion(ast.x, ast.y, "#f1c40f");
+                                asteroids.splice(ai, 1);
+                            } else { createExplosion(b.x, b.y, "white"); }
+                        }
+                    });
+                    if(b.x > canvas.width) bullets.splice(bi, 1);
+                });
+
+                asteroids.forEach((ast, i) => {
+                    ast.x -= ast.s;
+                    ctx.save(); ctx.translate(ast.x, ast.y);
+                    if(ast.type === 'armored') ctx.filter = "hue-rotate(90deg) brightness(0.8)";
+                    ctx.drawImage(astImg, -ast.r, -ast.r, ast.r*2, ast.r*2);
+                    ctx.restore();
+                    if(Math.sqrt((ship.x-ast.x)**2 + (ship.y-ast.y)**2) < ast.r + 25) {
+                        asteroids.splice(i, 1);
+                        if(hasShield) hasShield = false; else health--;
+                        const el = document.getElementById("flash-red"); el.style.opacity="1"; setTimeout(()=>el.style.opacity="0", 200);
+                        updateUI();
+                    }
+                });
+
+                obstacles.forEach((obs, i) => {
+                    obs.x -= 3; ctx.fillStyle = obs.type === "evet" ? "#2ecc71" : "#e74c3c";
+                    ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+                    ctx.fillStyle="white"; ctx.textAlign="center"; ctx.fillText(obs.text, obs.x+obs.w/2, obs.y+40);
+                    if(ship.x+25 > obs.x && ship.x-25 < obs.x+obs.w && ship.y+25 > obs.y && ship.y-25 < obs.y+obs.h) {
+                        if(obs.type === currentQuestion.c) {
+                            score += 200;
+                            const el = document.getElementById("flash-green"); el.style.opacity="1"; setTimeout(()=>el.style.opacity="0", 200);
+                        } else { health--; }
+                        obstacles = []; spawnQuestion();
+                    }
+                });
+
+                scorePopups.forEach((p, pi) => {
+                    p.y -= 1; p.life -= 0.02; ctx.fillStyle = `rgba(241,196,15,${p.life})`; ctx.fillText(p.text, p.x, p.y);
+                    if(p.life <= 0) scorePopups.splice(pi, 1);
+                });
+
+                particles.forEach((p, pi) => {
+                    p.x += p.vx; p.y += p.vy; p.life -= 0.02; ctx.fillStyle = p.color; ctx.globalAlpha = p.life;
+                    ctx.fillRect(p.x, p.y, 3, 3); ctx.globalAlpha = 1;
+                    if(p.life <= 0) particles.splice(pi, 1);
+                });
+            }
+            if(health <= 0) { alert("OYUN BİTTİ!"); location.reload(); }
+            requestAnimationFrame(loop);
+        }
+
+        setInterval(() => {
+            if(gameActive && !shopActive) {
+                let isA = Math.random() > 0.8;
+                asteroids.push({x: canvas.width + 100, y: Math.random()*canvas.height, r: isA ? 45 : 25, s: isA ? 2 : 4, hp: isA ? 3 : 1, type: isA ? 'armored' : 'normal'});
+            }
+        }, 1800);
+        window.addEventListener("resize", () => { canvas.width = window.innerWidth; canvas.height = document.getElementById("game-area").offsetHeight; });
+    </script>
+</body>
+</html>

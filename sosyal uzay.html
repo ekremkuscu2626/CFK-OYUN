@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Zaman Yolcusu: Logo Savaşı Sürümü</title>
+    <style>
+        * { -webkit-tap-highlight-color: transparent; outline: none; box-sizing: border-box; user-select: none; -webkit-user-drag: none; }
+        body { margin: 0; background: #050510; color: white; font-family: 'Segoe UI', sans-serif; overflow: hidden; touch-action: none; display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+        #ui-header { padding: 5px; background: rgba(10, 10, 30, 0.9); border-bottom: 2px solid #3498db; z-index: 1000; height: 130px; flex-shrink: 0; }
+        #question-box { font-size: 0.85rem; font-weight: bold; text-align: center; color: #f1c40f; height: 45px; display: flex; align-items: center; justify-content: center; padding: 0 5px; line-height: 1.1; }
+        .stat-bar { display: flex; justify-content: space-around; font-size: 0.75rem; align-items: center; margin-top: 5px; }
+        #ammo-container { width: 85%; height: 10px; background: #222; margin: 8px auto; border-radius: 5px; overflow: hidden; border: 1px solid #444; position: relative; }
+        #ammo-bar { height: 100%; width: 100%; background: linear-gradient(to right, #3498db, #2980b9); transition: width 0.1s; }
+        #ammo-text { text-align: center; font-size: 0.65rem; color: #3498db; font-weight: bold; text-transform: uppercase; margin-top: 2px; }
+        #game-area { position: relative; flex-grow: 1; width: 100%; overflow: hidden; }
+        canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+        .overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.95); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 2000; padding: 20px; }
+        .box { background: #1a1a2e; border: 2px solid #3498db; padding: 20px; border-radius: 15px; width: 90%; max-width: 400px; text-align: center; box-shadow: 0 0 25px rgba(52, 152, 219, 0.5); }
+        .btn { padding: 14px; background: #3498db; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; margin: 8px 0; width: 100%; font-size: 1rem; }
+        .btn-green { background: #27ae60; }
+        input, select { padding: 12px; border-radius: 8px; border: 2px solid #3498db; background: #050510; color: white; width: 100%; margin-bottom: 10px; text-align: center; font-size: 1.1rem; }
+        .control-options { display: flex; gap: 10px; margin-bottom: 15px; }
+        .control-btn { flex: 1; padding: 12px; border: 2px solid #555; border-radius: 8px; background: #111; color: #ccc; cursor: pointer; font-size: 0.8rem; font-weight: bold; }
+        .control-btn.active { border-color: #f1c40f; color: #f1c40f; background: #222; }
+        #boss-ui { position: absolute; top: 140px; left: 50%; transform: translateX(-50%); width: 75%; display: none; z-index: 1500; }
+        .hp-bg { background: #333; height: 12px; border-radius: 6px; overflow: hidden; border: 1px solid #fff; }
+        #boss-hp-bar { background: linear-gradient(to right, #e74c3c, #c0392b); height: 100%; width: 100%; transition: width 0.3s; }
+    </style>
+</head>
+<body oncontextmenu="return false;">
+
+    <div id="ui-header">
+        <div id="question-box">Logolar Yaylım Ateşine Hazır!</div>
+        <div class="stat-bar">
+            <span>👤 <span id="p-name">?</span></span>
+            <span>❤️ <span id="hp">3</span></span>
+            <span>💰 <span id="score">0</span></span>
+            <span>📝 <span id="q-count">1</span>/30</span>
+            <span style="color:#3498db;">LVL <span id="lvl">1</span></span>
+        </div>
+        <div id="ammo-container"><div id="ammo-bar"></div></div>
+        <div id="ammo-text">ATEŞ ETMEK İÇİN DOKUN!</div>
+    </div>
+
+    <div id="boss-ui"><div class="hp-bg"><div id="boss-hp-bar"></div></div></div>
+
+    <div id="game-area">
+        <div id="setup-screen" class="overlay">
+            <div class="box">
+                <h2 style="color:#f1c40f; margin-top:0;">GÖREV BAŞLIYOR</h2>
+                <input type="text" id="playerNameInput" placeholder="Kaptan İsmi..." maxlength="12">
+                <label style="display:block; margin-bottom:5px; font-size:0.8rem;">SINIF SEVİYESİ:</label>
+                <select id="gradeSelect">
+                    <option value="4">4. Sınıf</option>
+                    <option value="5" selected>5. Sınıf</option>
+                    <option value="6">6. Sınıf</option>
+                </select>
+                <div class="control-options">
+                    <button id="ctrl-touch" class="control-btn active" onclick="setControl('touch')">DOKUNMATİK</button>
+                    <button id="ctrl-keys" class="control-btn" onclick="setControl('keys')">KLAVYE</button>
+                </div>
+                <button class="btn btn-green" onclick="validateAndStart()">OYUNU BAŞLAT</button>
+            </div>
+        </div>
+
+        <div id="shop-screen" class="overlay" style="display:none;">
+            <div class="box">
+                <h3 style="color:#3498db;">BOSS MAĞLUP EDİLDİ</h3>
+                <p id="shop-info"></p>
+                <button class="btn" onclick="buyItem('hp', 1000)">❤️ Can Al (1000 Puan)</button>
+                <button class="btn btn-green" onclick="resumeGame()">DEVAM ET</button>
+            </div>
+        </div>
+
+        <div id="game-over-screen" class="overlay" style="display:none;">
+            <div class="box">
+                <h2 style="color:#e74c3c;">GÖREV BAŞARISIZ</h2>
+                <p id="final-stats"></p>
+                <button class="btn btn-green" onclick="location.reload()">TEKRAR DENE</button>
+            </div>
+        </div>
+        <canvas id="gameCanvas"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        
+        const logoImg = new Image(); logoImg.src = 'logo.png';
+        const astImg = new Image(); astImg.src = 'asteroid.png';
+        const bossImg = new Image(); bossImg.src = 'boss.png';
+        const bossFireImg = new Image(); bossFireImg.src = 'ateş.png';
+
+        const sndArka = new Audio('arka.mp3');
+        const sndBossM = new Audio('boss m.mp3');
+        const sndBossAtes = new Audio('boss ateş.mp3');
+        const sndCfkSes = new Audio('çfk ses.mp3');
+        sndArka.volume = 0.3; sndBossM.volume = 0.3;
+        sndArka.loop = true; sndBossM.loop = true;
+
+        function playSnd(audio) {
+            audio.pause(); audio.currentTime = 0;
+            audio.play().catch(() => {});
+        }
+
+        const sorular = { "4": [ {s:"Pusulayı Çinliler mi icat etmiştir?", c:"evet"}, {s:"Parayı Lidyalılar mı bulmuştur?", c:"evet"}, {s:"Tekerleği Sümerler mi bulmuştur?", c:"evet"}, {s:"Edison telefonu mu icat etmiştir?", c:"hayir"}, {s:"Milli Mücadele'nin lideri Atatürk müdür?", c:"evet"}, {s:"Kağıdı Mısırlılar mı bulmuştur?", c:"evet"}, {s:"Ankara Türkiye'nin başkenti midir?", c:"evet"}, {s:"Güneş bir gezegen midir?", c:"hayir"}, {s:"Piyano telli bir çalgı mıdır?", c:"evet"}, {s:"Cumhuriyet 1923'te mi ilan edildi?", c:"evet"}, {s:"Karadeniz Türkiye'nin güneyinde mi?", c:"hayir"}, {s:"İstanbul iki kıtayı bağlar mı?", c:"evet"}, {s:"Maddenin 3 hali mi vardır?", c:"evet"}, {s:"Kızılay bir yardım kuruluşu mudur?", c:"evet"}, {s:"23 Nisan çocuk bayramı mıdır?", c:"evet"}, {s:"Lale Türkiye'nin sembolü müdür?", c:"evet"}, {s:"Balıklar akciğer solunumu mu yapar?", c:"hayir"}, {s:"Su 0 derecede mi kaynar?", c:"hayir"}, {s:"Dünya kendi etrafında döner mi?", c:"evet"}, {s:"Karınca bir böcek midir?", c:"evet"}, {s:"Limon tatlı bir meyve midir?", c:"hayir"}, {s:"Mıknatıs plastiği çeker mi?", c:"hayir"}, {s:"Gökkuşağı 7 renkten mi oluşur?", c:"evet"}, {s:"Ay dünyanın uydusu mudur?", c:"evet"}, {s:"Ağaçlar oksijen üretir mi?", c:"evet"}, {s:"Kışın havalar ısınır mı?", c:"hayir"}, {s:"Türkiye 7 bölgeden mi oluşur?", c:"evet"}, {s:"Saat zamanı mı ölçer?", c:"evet"}, {s:"Tuzlu su tatlı mıdır?", c:"hayir"}, {s:"Kitap okumak faydalı mıdır?", c:"evet"} ], "5": [ {s:"Hititlerin başkenti Hattuşaş mıdır?", c:"evet"}, {s:"Zigguratlar okul olarak da kullanıldı mı?", c:"evet"}, {s:"Asurlular kütüphane kurdu mu?", c:"evet"}, {s:"Frigler tarıma önem verir miydi?", c:"evet"}, {s:"Urartular Van Gölü çevresinde mi kuruldu?", c:"evet"}, {s:"Peri Bacaları doğal varlık mıdır?", c:"evet"}, {s:"Sümela Manastırı Trabzon'da mıdır?", c:"evet"}, {s:"Zeybek Karadeniz oyunu mudur?", c:"hayir"}, {s:"Çivi yazısını Sümerler mi buldu?", c:"evet"}, {s:"Anadolu medeniyetlerin beşiği midir?", c:"evet"}, {s:"Nemrut Dağı Adıyaman'da mıdır?", c:"evet"}, {s:"İklim insan yaşamını etkiler mi?", c:"evet"}, {s:"Haritadaki mavi renk dağları mı gösterir?", c:"hayir"}, {s:"Erozyonu önlemek için ağaç dikilmeli mi?", c:"evet"}, {s:"Deprem doğal bir afet midir?", c:"evet"}, {s:"Nüfus Marmara Bölgesi'nde yoğun mudur?", c:"evet"}, {s:"Turizm bacasız sanayi midir?", c:"evet"}, {s:"İhracat dışarıya mal satmak mıdır?", c:"evet"}, {s:"Girişimci insan cesur mudur?", c:"evet"}, {s:"Tüketici haklarını aramalı mıdır?", c:"evet"}, {s:"Bütçe gelir-gider dengesi midir?", c:"evet"}, {s:"Vali ilçeyi mi yönetir?", c:"hayir"}, {s:"Muhtar köyü mu yönetir?", c:"evet"}, {s:"Bayrak bağımsızlık sembolü müdür?", c:"evet"}, {s:"Çocuk hakları sözleşmesi var mıdır?", c:"evet"}, {s:"Teknoloji her zaman yararlı mıdır?", c:"hayir"}, {s:"Sanal zorbalık suç mudur?", c:"evet"}, {s:"Bilim insanı tarafsız mıdır?", c:"evet"}, {s:"Kaynak göstermek telif hakkı için önemli mi?", c:"evet"}, {s:"Hobi boş zaman aktivitesi midir?", c:"evet"} ], "6": [ {s:"İlk Türk devletlerinde hükümdara Han denir mi?", c:"evet"}, {s:"Kurultay meclis anlamına gelir mi?", c:"evet"}, {s:"İpek Yolu ticaret yolu mudur?", c:"evet"}, {s:"Malazgirt Zaferi 1071'de mi oldu?", c:"evet"}, {s:"Kutadgu Bilig ilk siyasetname midir?", c:"evet"}, {s:"Dünya 5 kıtadan mı oluşur?", c:"hayir"}, {s:"Ekvator dünyayı ikiye böler mi?", c:"evet"}, {s:"Paraleller 180 tane midir?", c:"evet"}, {s:"Meridyenler arası 4 dakika mıdır?", c:"evet"}, {s:"Türkiye Kuzey Yarım Küre'de midir?", c:"evet"}, {s:"Muson iklimi bol yağışlı mıdır?", c:"evet"}, {s:"Kutuplarda buzullar var mıdır?", c:"evet"}, {s:"Akdeniz ikliminde bitki örtüsü maki mi?", c:"evet"}, {s:"Demokrasi halkın yönetimi midir?", c:"evet"}, {s:"TBMM 23 Nisan'da mı açıldı?", c:"evet"}, {s:"Anayasa devletin temel kanunu mudur?", c:"evet"}, {s:"Kuvvetler ayrılığı 3 kısımdan mı oluşur?", c:"evet"}, {s:"Yargı yetkisi bağımsız mahkemelerin mi?", c:"evet"}, {s:"Liyakat işi ehline vermek midir?", c:"evet"}, {s:"Vergi vermek vatandaşlık görevi midir?", c:"evet"}, {s:"Oy kullanmak 18 yaşından sonra mı?", c:"evet"}, {s:"Kadınlara seçme hakkı 1934'te mi verildi?", c:"evet"}, {s:"Petrol yenilenemez enerji midir?", c:"evet"}, {s:"Güneş enerjisi çevre dostu mudur?", c:"evet"}, {s:"İthalat dışarıdan mal almak mıdır?", c:"evet"}, {s:"GAP projesi Güneydoğu'da mıdır?", c:"evet"}, {s:"Üretim ekonomiye katkı sağlar mı?", c:"evet"}, {s:"Sivil toplum kuruluşları gönüllü müdür?", c:"evet"}, {s:"Kızılay kan bağışı toplar mı?", c:"evet"}, {s:"Sosyal bilgiler hayata hazırlar mı?", c:"evet"} ] };
+
+        let aktifSorular = [], controlMethod = 'touch', gameActive = false, shopActive = false, bossActive = false;
+        let score = 0, health = 3, level = 1, completedQuestions = 0, questionIndex = 0;
+        let ammo = 20, maxAmmo = 20, isReloading = false, gameSpeed = 3.5;
+        let ship = { x: 100, y: 200, targetX: 100, targetY: 200 };
+        let stars = [], asteroids = [], bullets = [], healthPacks = [], obstacles = [], enemyBullets = [];
+        let boss = { x: 0, y: 200, hp: 500, maxHp: 500, dir: 1, lastFire: 0, fireRate: 1500, speed: 3, nextDirChange: 0 };
+        let keys = {};
+
+        function setControl(method) {
+            controlMethod = method;
+            document.getElementById('ctrl-touch').classList.toggle('active', method === 'touch');
+            document.getElementById('ctrl-keys').classList.toggle('active', method === 'keys');
+        }
+
+        canvas.addEventListener("touchstart", (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            updateTarget(touch.clientX, touch.clientY);
+            fire();
+        }, {passive: false});
+
+        canvas.addEventListener("touchmove", (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            updateTarget(touch.clientX, touch.clientY);
+        }, {passive: false});
+
+        function updateTarget(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            ship.targetX = clientX - rect.left;
+            ship.targetY = clientY - rect.top;
+        }
+
+        canvas.addEventListener("mousedown", (e) => { updateTarget(e.clientX, e.clientY); fire(); });
+        canvas.addEventListener("mousemove", (e) => { if(e.buttons > 0) updateTarget(e.clientX, e.clientY); });
+
+        function validateAndStart() {
+            const name = document.getElementById("playerNameInput").value.trim();
+            if(!name) return alert("İsim gerekli!");
+            const grade = document.getElementById("gradeSelect").value;
+            aktifSorular = [...sorular[grade]];
+            document.getElementById("p-name").innerText = name;
+            document.getElementById("setup-screen").style.display = "none";
+            sndArka.play().catch(() => {});
+            startGame();
+        }
+
+        function startGame() { resize(); gameActive = true; spawnQuestion(); requestAnimationFrame(loop); }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = document.getElementById("game-area").offsetHeight;
+            stars = []; for(let i=0; i<40; i++) stars.push({x: Math.random()*canvas.width, y: Math.random()*canvas.height, s: Math.random()*2});
+        }
+
+        window.addEventListener("keydown", (e) => { keys[e.code] = true; if(e.code === "Space") fire(); });
+        window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+
+        function fire() {
+            if(isReloading || !gameActive || shopActive) return;
+            bullets.push({x: ship.x + 30, y: ship.y, s: 13});
+            playSnd(sndCfkSes);
+            ammo--; updateAmmoUI();
+            if(ammo <= 0) reload();
+        }
+
+        function reload() {
+            isReloading = true;
+            document.getElementById("ammo-text").innerText = "YÜKLENİYOR...";
+            setTimeout(() => { ammo = maxAmmo; isReloading = false; updateAmmoUI(); document.getElementById("ammo-text").innerText = "SİSTEM HAZIR"; }, 1800);
+        }
+
+        function spawnQuestion() {
+            updateUI();
+            if(questionIndex >= aktifSorular.length) questionIndex = 0;
+            let isSwapped = Math.random() > 0.5;
+            obstacles = [
+                { x: canvas.width + 100, y: isSwapped ? canvas.height * 0.7 : canvas.height * 0.2, type: "evet", text: "EVET" },
+                { x: canvas.width + 100, y: isSwapped ? canvas.height * 0.2 : canvas.height * 0.7, type: "hayir", text: "HAYIR" }
+            ];
+        }
+
+        function handleQ(responded, correct) {
+            if(correct) { score += 500; } else { health--; }
+            completedQuestions++; questionIndex++;
+            obstacles = [];
+            if(completedQuestions % 10 === 0) startBoss(); else spawnQuestion();
+        }
+
+        function startBoss() {
+            bossActive = true; sndArka.pause(); sndBossM.play().catch(() => {});
+            boss.maxHp = 500 + (level * 400); boss.hp = boss.maxHp;
+            boss.fireRate = Math.max(600, 1500 - (level * 200)); 
+            boss.speed = 3 + (level * 1.2);
+            boss.x = canvas.width + 200;
+            document.getElementById("boss-ui").style.display = "block";
+            document.getElementById("boss-hp-bar").style.width = "100%";
+        }
+
+        function loop() {
+            if(!gameActive) return;
+            ctx.clearRect(0,0,canvas.width, canvas.height);
+            stars.forEach(s => { s.x -= 1; if(s.x < 0) s.x = canvas.width; ctx.fillStyle="white"; ctx.fillRect(s.x, s.y, s.s, s.s); });
+
+            if(!shopActive) {
+                ship.x += (ship.targetX - ship.x) * 0.15;
+                ship.y += (ship.targetY - ship.y) * 0.15;
+                
+                if(controlMethod === 'keys') {
+                    if(keys['ArrowUp'] || keys['KeyW']) ship.y -= 7.5; 
+                    if(keys['ArrowDown'] || keys['KeyS']) ship.y += 7.5;
+                    if(keys['ArrowLeft'] || keys['KeyA']) ship.x -= 7.5; 
+                    if(keys['ArrowRight'] || keys['KeyD']) ship.x += 7.5;
+                }
+                
+                ctx.drawImage(logoImg, ship.x-25, ship.y-25, 50, 50);
+
+                if(bossActive) {
+                    if(boss.x > canvas.width - 150) boss.x -= 1.5;
+                    if(Date.now() > boss.nextDirChange) {
+                        boss.dir = Math.random() > 0.5 ? 1 : -1;
+                        boss.nextDirChange = Date.now() + (Math.random() * 1000 + 500);
+                    }
+                    boss.y += boss.speed * boss.dir;
+                    if(boss.y > canvas.height - 70) boss.dir = -1;
+                    if(boss.y < 70) boss.dir = 1;
+
+                    ctx.drawImage(bossImg, boss.x-60, boss.y-60, 120, 120);
+                    if(Date.now() - boss.lastFire > boss.fireRate) {
+                        playSnd(sndBossAtes);
+                        enemyBullets.push({x: boss.x - 50, y: boss.y, s: - (7 + level), vy: 0}, {x: boss.x - 50, y: boss.y, s: - (7 + level), vy: -2}, {x: boss.x - 50, y: boss.y, s: - (7 + level), vy: 2});
+                        boss.lastFire = Date.now();
+                    }
+                }
+
+                if(!bossActive && Math.random() < 0.003) healthPacks.push({x: canvas.width+50, y: Math.random()*canvas.height});
+                healthPacks.forEach((p, i) => {
+                    p.x -= gameSpeed; ctx.font="24px Arial"; ctx.fillText("❤️", p.x, p.y);
+                    if(Math.sqrt((ship.x-p.x)**2 + (ship.y-p.y)**2) < 35) { health++; healthPacks.splice(i,1); updateUI(); }
+                });
+
+                // --- LOGO ATEŞİ GÜNCELLEMESİ ---
+                bullets.forEach((b, bi) => {
+                    b.x += b.s; 
+                    // Mermileri küçük logolar olarak çiz (20x20 boyutu uygun olacaktır)
+                    ctx.drawImage(logoImg, b.x, b.y-10, 20, 20);
+                    
+                    asteroids.forEach((ast, ai) => {
+                        if(Math.sqrt((b.x-ast.x)**2 + (b.y-ast.y)**2) < 30) { asteroids.splice(ai, 1); bullets.splice(bi, 1); score += 100; updateUI(); }
+                    });
+                    if(bossActive && b.x > boss.x-50 && b.y > boss.y-60 && b.y < boss.y+60) {
+                        boss.hp -= 10; bullets.splice(bi,1);
+                        document.getElementById("boss-hp-bar").style.width = (boss.hp/boss.maxHp*100) + "%";
+                        if(boss.hp <= 0) { bossActive = false; sndBossM.pause(); sndArka.play().catch(() => {}); document.getElementById("boss-ui").style.display="none"; shopActive = true; document.getElementById("shop-screen").style.display="flex"; enemyBullets = []; }
+                    }
+                });
+
+                enemyBullets.forEach((eb, ei) => {
+                    eb.x += eb.s; eb.y += eb.vy; ctx.drawImage(bossFireImg, eb.x-20, eb.y-20, 40, 40);
+                    if(Math.sqrt((ship.x-eb.x)**2 + (ship.y-eb.y)**2) < 35) { health--; enemyBullets.splice(ei, 1); updateUI(); }
+                });
+
+                if(!bossActive) {
+                    obstacles.forEach((o, i) => {
+                        o.x -= gameSpeed; ctx.fillStyle = o.type === "evet" ? "#2ecc71" : "#e74c3c";
+                        ctx.fillRect(o.x, o.y, 100, 50); ctx.fillStyle="white"; ctx.fillText(o.text, o.x+30, o.y+32);
+                        if(ship.x+20 > o.x && ship.x-20 < o.x+100 && ship.y+20 > o.y && ship.y-20 < o.y+50) handleQ(true, o.type === aktifSorular[questionIndex].c);
+                        if(o.x < -120 && i === 0) { questionIndex++; spawnQuestion(); }
+                    });
+                    if(Math.random() < 0.02) asteroids.push({x: canvas.width+50, y: Math.random()*canvas.height});
+                }
+
+                asteroids.forEach((ast, i) => {
+                    ast.x -= gameSpeed; ctx.drawImage(astImg, ast.x-25, ast.y-25, 50, 50);
+                    if(Math.sqrt((ship.x-ast.x)**2 + (ship.y-ast.y)**2) < 35) { health--; asteroids.splice(i,1); updateUI(); }
+                });
+            }
+            if(health <= 0) { gameActive = false; sndArka.pause(); sndBossM.pause(); document.getElementById("game-over-screen").style.display="flex"; }
+            requestAnimationFrame(loop);
+        }
+
+        function updateAmmoUI() { document.getElementById("ammo-bar").style.width = (ammo/maxAmmo*100) + "%"; }
+        function updateUI() {
+            document.getElementById("hp").innerText = health; document.getElementById("score").innerText = score;
+            document.getElementById("lvl").innerText = level; document.getElementById("q-count").innerText = completedQuestions + 1;
+            if(!bossActive && aktifSorular[questionIndex]) document.getElementById("question-box").innerText = aktifSorular[questionIndex].s;
+        }
+        function resumeGame() { level++; gameSpeed += 0.8; shopActive = false; document.getElementById("shop-screen").style.display = "none"; spawnQuestion(); }
+        function buyItem(t, c) { if(score >= c) { score -= c; health++; updateUI(); } }
+        window.addEventListener("resize", resize);
+    </script>
+</body>
+</html>
